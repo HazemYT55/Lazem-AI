@@ -714,8 +714,8 @@
   var VIDEO_SYS = [
     "انت مخرج رسوم متحركة بسيطة بالكود.",
     "هتاخد فكرة وهترجع ستوري بورد 3 إلى 5 مشاهد، كل مشهد 2-4 ثواني، بشكل JSON فقط بدون أي كلام تاني:",
-    '{"title":"عنوان الفيديو","shots":[{"title":"سطر نص قصير للمشهد","palette":["#خلفية1","#خلفية2","#لون_مميز","#لون_النص"],"bg":"سماء_ليل|سماء_نهار","far":"مدينة|جبال|نجوم|مدينة_ليل|مفيش","mid":"غابة|بحر|جبال|مباني|مفيش","near":"أرضية|ملعب|بحر|طريق|مفيش","subject":"صاروخ|قطة|كرة|لاعب|سيارة|شخصية|قمر","motion":"pan_يمين|pan_شمال|zoom_in|zoom_out|ثابت"}]}',
-    "استخدم قيم الحقول دي بالظبط. اختار عناصر تناسب الفكرة. متكتبش كود."
+    '{"title":"عنوان الفيديو","mood":"هادئ|ملحمي|سريع","shots":[{"title":"سطر نص قصير للمشهد","palette":["#خلفية1","#خلفية2","#لون_مميز","#لون_النص"],"bg":"سماء_ليل|سماء_نهار","far":"مدينة|جبال|نجوم|مدينة_ليل|مفيش","mid":"غابة|بحر|جبال|مباني|مفيش","near":"أرضية|ملعب|بحر|طريق|مفيش","subject":"صاروخ|قطة|كرة|لاعب|سيارة|شخصية|قمر","motion":"pan_يمين|pan_شمال|zoom_in|zoom_out|ثابت"}]}',
+    "استخدم قيم الحقول دي بالظبط. اختار mood حسب إحساس الفيديو (هادئ للفضاء والحاجات الهادية، ملحمي للبطل، سريع للرياضة والأكشن). متكتبش كود."
   ].join("\n");
 
   function vGrad(ctx, W, H, c1, c2, y1, y2) {
@@ -995,6 +995,112 @@
     ctx.restore();
   }
 
+
+  /* ---------- موسيقى بالكود (Web Audio) ---------- */
+  function noiseBuffer(ctx, sec) {
+    var b = ctx.createBuffer(1, Math.floor(ctx.sampleRate * sec), ctx.sampleRate);
+    var d = b.getChannelData(0);
+    for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    return b;
+  }
+
+  function playTone(ctx, out, freq, start, dur, type, peak, glideTo) {
+    var o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type || "sine";
+    o.frequency.setValueAtTime(freq, start);
+    if (glideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20, glideTo), start + dur);
+    g.gain.setValueAtTime(0.0001, start);
+    g.gain.exponentialRampToValueAtTime(peak || 0.2, start + Math.min(0.04, dur * 0.3));
+    g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    o.connect(g); g.connect(out);
+    o.start(start); o.stop(start + dur + 0.02);
+  }
+
+  function playWhoosh(ctx, out, start, dur) {
+    var src = ctx.createBufferSource(); src.buffer = noiseBuffer(ctx, dur);
+    var bp = ctx.createBiquadFilter(); bp.type = "bandpass"; bp.Q.value = 1.2;
+    bp.frequency.setValueAtTime(500, start);
+    bp.frequency.exponentialRampToValueAtTime(3800, start + dur);
+    var g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, start);
+    g.gain.exponentialRampToValueAtTime(0.22, start + dur * 0.35);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    src.connect(bp); bp.connect(g); g.connect(out);
+    src.start(start); src.stop(start + dur + 0.02);
+  }
+
+  function playHit(ctx, out, start) {
+    playTone(ctx, out, 150, start, 0.35, "sine", 0.35, 45);
+    var src = ctx.createBufferSource(); src.buffer = noiseBuffer(ctx, 0.12);
+    var g = ctx.createGain(); g.gain.setValueAtTime(0.18, start);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + 0.12);
+    var hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 1800;
+    src.connect(hp); hp.connect(g); g.connect(out);
+    src.start(start); src.stop(start + 0.14);
+  }
+
+  function buildMusic(ctx, dest, mood, total, shotCount) {
+    var now = ctx.currentTime + 0.08;
+    var master = ctx.createGain();
+    var comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -14; comp.ratio.value = 6; comp.knee.value = 12;
+    master.connect(comp); comp.connect(dest);
+    master.gain.setValueAtTime(0.0001, now);
+    master.gain.linearRampToValueAtTime(0.8, now + 0.4);
+    master.gain.setValueAtTime(0.8, Math.max(now + 0.5, now + total - 1.1));
+    master.gain.linearRampToValueAtTime(0.0001, now + total - 0.05);
+
+    var tempo = mood === "سريع" ? 132 : mood === "ملحمي" ? 100 : 76;
+    var beat = 60 / tempo;
+    var scale = mood === "ملحمي" ? [0, 2, 3, 7, 8, 12] : mood === "سريع" ? [0, 2, 4, 7, 9, 12] : [0, 3, 5, 7, 10, 12];
+    var root = mood === "ملحمي" ? 110 : mood === "سريع" ? 146.83 : 130.81;
+    var padType = mood === "ملحمي" ? "sawtooth" : "triangle";
+    var padGain = mood === "سريع" ? 0.05 : 0.075;
+
+    // باد لكل مشهد + أربيجيو
+    var perShot = total / shotCount;
+    for (var sh = 0; sh < shotCount; sh++) {
+      var t0 = now + sh * perShot;
+      var deg = scale[(sh * 2) % scale.length];
+      var f0 = root * Math.pow(2, deg / 12);
+      var chord = [f0, f0 * 1.5, f0 * 2];
+      for (var c = 0; c < chord.length; c++) {
+        var o = ctx.createOscillator(), g = ctx.createGain(), lp = ctx.createBiquadFilter();
+        o.type = padType; o.frequency.value = chord[c] * (c === 1 ? 1.002 : 1);
+        lp.type = "lowpass"; lp.frequency.value = mood === "سريع" ? 2600 : 1400;
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(padGain, t0 + 0.5);
+        g.gain.linearRampToValueAtTime(padGain * 0.7, t0 + perShot - 0.2);
+        g.gain.linearRampToValueAtTime(0.0001, t0 + perShot + 0.1);
+        o.connect(lp); lp.connect(g); g.connect(master);
+        o.start(t0); o.stop(t0 + perShot + 0.15);
+      }
+      // أربيجيو
+      var steps = Math.floor(perShot / beat);
+      for (var st = 0; st < steps; st++) {
+        var note = root * Math.pow(2, scale[(st + sh) % scale.length] / 12) * 2;
+        playTone(ctx, master, note, t0 + st * beat, beat * 0.55, mood === "سريع" ? "square" : "sine", mood === "سريع" ? 0.06 : 0.09);
+      }
+      // صوت تغيير المشهد
+      if (sh > 0) { playWhoosh(ctx, master, t0 - 0.18, 0.42); playHit(ctx, master, t0); }
+    }
+    // جرعة البداية والنهاية
+    playHit(ctx, master, now + 0.02);
+    playTone(ctx, master, root * 2, now + 0.05, 1.1, "sine", 0.1);
+    return { ctx: ctx, master: master, endAt: now + total };
+  }
+
+  function inspectBlob(buf) {
+    var s = "";
+    var bytes = new Uint8Array(buf);
+    for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+    return {
+      hasAudio: /A_OPUS|A_VORBIS|A_AAC/.test(s),
+      hasVideo: /V_VP8|V_VP9|V_AV1/.test(s),
+      audioCodec: (/A_OPUS/.test(s) ? "opus" : /A_VORBIS/.test(s) ? "vorbis" : null)
+    };
+  }
+
   function drawFrame(ctx, W, H, board, t, total) {
     var shots = board.shots || [];
     if (!shots.length) return;
@@ -1014,12 +1120,24 @@
     ctx.fillStyle = "#22d3a6"; ctx.fillRect(0, H - 5, W * (t / total), 5);
   }
 
-  async function recordBoard(board, total, W, H) {
+  async function recordBoard(board, total, W, H, mood) {
     var canvas = document.createElement("canvas");
     canvas.width = W; canvas.height = H;
     var ctx = canvas.getContext("2d");
     if (!canvas.captureStream || !window.MediaRecorder) throw new Error("المتصفح ده مش بيدعم التسجيل (MediaRecorder)");
     var stream = canvas.captureStream(30);
+
+    var AC = window.AudioContext || window.webkitAudioContext;
+    var actx = null, dest = null, music = null;
+    if (AC) {
+      try {
+        actx = new AC();
+        if (actx.state === "suspended") await actx.resume();
+        dest = actx.createMediaStreamDestination();
+        music = buildMusic(actx, dest, mood || "هادئ", total, (board.shots || []).length || 1);
+        dest.stream.getAudioTracks().forEach(function (tr) { stream.addTrack(tr); });
+      } catch (e) { actx = null; }
+    }
     var mime = "";
     ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"].forEach(function (m) {
       if (!mime && window.MediaRecorder.isTypeSupported(m)) mime = m;
@@ -1042,7 +1160,10 @@
     });
     rec.stop();
     await stopped;
-    return new Blob(chunks, { type: "video/webm" });
+    if (actx) { try { await actx.close(); } catch (e) {} }
+    var blob = new Blob(chunks, { type: "video/webm" });
+    blob._hadAudio = !!(dest && dest.stream.getAudioTracks().length);
+    return blob;
   }
 
   function fallbackBoard(prompt) {
@@ -1071,19 +1192,26 @@
     if (!board || !board.shots || !board.shots.length) board = fallbackBoard(prompt);
     board.shots = board.shots.slice(0, 5);
 
+    var mood = board.mood || "هادئ";
     var total = Math.max(10, Math.min(15, board.shots.length * 3.4));
     st.textContent = "🎥 بسجّل " + Math.round(total) + " ثانية (1280×720)…";
     var blob;
-    try { blob = await recordBoard(board, total, 1280, 720); }
+    try { blob = await recordBoard(board, total, 1280, 720, mood); }
     catch (e) { st.remove(); addSys("التسجيل فشل: " + (e.message || e), true); setBusy(false); return; }
     st.remove();
     if (!blob || blob.size < 20000) {
       addSys("الفيديو طلع فاضي أو صغير أوي (" + (blob ? blob.size : 0) + " بايت). المتصفح مش قادر يسجل هنا.", true);
       setBusy(false); return;
     }
+    var info = { hasAudio: false, hasVideo: false, audioCodec: null };
+    try {
+      var head = await blob.slice(0, Math.min(blob.size, 400000)).arrayBuffer();
+      info = inspectBlob(head);
+    } catch (e) {}
     var url = URL.createObjectURL(blob);
     var wrap = el("div", "msg bot");
-    wrap.appendChild(el("div", "bubble", "اتفضل الفيديو 🎬 " + (board.title ? "«" + board.title + "» " : "") + "— " + board.shots.length + " مشاهد، " + Math.round(total) + " ثانية، " + Math.round(blob.size / 1024) + " كيلو. (أنيميشن بالكود، مش فيديو AI)"));
+    var facts = "صوت: " + (info.hasAudio ? "موجود (" + (info.audioCodec || "opus") + ")" : "مفيش") + " • فيديو: " + (info.hasVideo ? "موجود" : "مفيش") + " • " + Math.round(total) + " ثانية • " + Math.round(blob.size / 1024) + " كيلو";
+    wrap.appendChild(el("div", "bubble", "اتفضل الفيديو 🎬 " + (board.title ? "«" + board.title + "» " : "") + "— " + board.shots.length + " مشاهد، موسيقى " + mood + ".\n" + facts + "\n(أنيميشن وموسيقى بالكود، مش فيديو AI)"));
     var vw = el("div", "imgwrap");
     var v = document.createElement("video");
     v.src = url; v.controls = true; v.autoplay = true; v.loop = true; v.playsInline = true;
