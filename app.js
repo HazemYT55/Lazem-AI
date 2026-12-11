@@ -833,8 +833,17 @@
       ctx.fillStyle = accent;
       ctx.beginPath(); ctx.moveTo(-20, 30); ctx.lineTo(-42, 62); ctx.lineTo(-20, 56); ctx.closePath(); ctx.fill();
       ctx.beginPath(); ctx.moveTo(20, 30); ctx.lineTo(42, 62); ctx.lineTo(20, 56); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = "#ffb347";
-      ctx.beginPath(); ctx.moveTo(-10, 50); ctx.lineTo(0, 92 + 12 * Math.sin(t * 18)); ctx.lineTo(10, 50); ctx.closePath(); ctx.fill();
+      var flame = 40 + 22 * Math.abs(Math.sin(t * 14));
+      var fg = ctx.createLinearGradient(0, 50, 0, 50 + flame);
+      fg.addColorStop(0, "rgba(255,220,120,.95)"); fg.addColorStop(1, "rgba(255,90,20,0)");
+      ctx.fillStyle = fg;
+      ctx.beginPath(); ctx.moveTo(-11, 50); ctx.lineTo(0, 50 + flame); ctx.lineTo(11, 50); ctx.closePath(); ctx.fill();
+      for (var tr = 1; tr <= 5; tr++) {
+        ctx.globalAlpha = 0.32 - tr * 0.05;
+        ctx.beginPath(); ctx.arc((tr % 2 ? 5 : -5) * (tr * 0.4), 60 + tr * 26, 8 - tr, 0, 6.3);
+        ctx.fillStyle = "#ffb347"; ctx.fill();
+      }
+      ctx.globalAlpha = 1;
     } else if (kind === "قطة") {
       ctx.translate(cx, cy + Math.abs(Math.sin(t * 2.4)) * -46);
       ctx.fillStyle = accent;
@@ -858,6 +867,10 @@
       ctx.strokeStyle = "#0b0f14"; ctx.lineWidth = 9;
       ctx.beginPath(); ctx.moveTo(-6, 0); ctx.lineTo(-20 - 10 * Math.sin(t * 6), 44); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(22 + 10 * Math.sin(t * 6), 44); ctx.stroke();
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath(); ctx.arc(-30, 44, 12, 0, 6.3); ctx.fill();
+      ctx.fillStyle = "#111";
+      ctx.beginPath(); ctx.arc(-30, 44, 4.5, 0, 6.3); ctx.fill();
     } else if (kind === "سيارة") {
       ctx.translate(((t * 260) % (W + 300)) - 150, H * 0.76);
       ctx.fillStyle = accent;
@@ -901,7 +914,26 @@
     ctx.translate(W / 2, H / 2); ctx.scale(zoom, zoom); ctx.translate(-W / 2, -H / 2);
 
     vGrad(ctx, W, H, pal[0], pal[1] || pal[0]);
-    if (shot.bg === "سماء_ليل" || shot.far === "نجوم") drawStars(ctx, W, H, globalT, shift);
+    if (shot.bg === "سماء_ليل" || shot.far === "نجوم") {
+      drawStars(ctx, W, H, globalT, shift);
+      // سديم
+      var neb = ctx.createRadialGradient(W * 0.3 - shift * 0.08, H * 0.35, 20, W * 0.3 - shift * 0.08, H * 0.35, W * 0.45);
+      neb.addColorStop(0, "rgba(120,80,220,.28)"); neb.addColorStop(1, "rgba(120,80,220,0)");
+      ctx.fillStyle = neb; ctx.fillRect(0, 0, W, H);
+      // كواكب
+      var planets = [[W * 0.18 - shift * 0.12, H * 0.26, 58, "#e07a5f"], [W * 0.82 - shift * 0.18, H * 0.44, 34, "#81b29a"], [W * 0.62 - shift * 0.1, H * 0.16, 20, "#f2cc8f"]];
+      planets.forEach(function (p, i) {
+        ctx.beginPath(); ctx.arc(p[0], p[1], p[2], 0, 6.3); ctx.fillStyle = p[3]; ctx.fill();
+        ctx.beginPath(); ctx.arc(p[0] - p[2] * 0.3, p[1] - p[2] * 0.3, p[2] * 0.75, 0, 6.3);
+        ctx.fillStyle = "rgba(255,255,255,.10)"; ctx.fill();
+        if (i === 0) {
+          ctx.save(); ctx.translate(p[0], p[1]); ctx.rotate(-0.35);
+          ctx.strokeStyle = "rgba(255,255,255,.45)"; ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.ellipse(0, 0, p[2] * 1.7, p[2] * 0.42, 0, 0, 6.3); ctx.stroke();
+          ctx.restore();
+        }
+      });
+    }
     if (shot.bg === "سماء_نهار") {
       ctx.fillStyle = "rgba(255,225,140,.9)";
       ctx.beginPath(); ctx.arc(W * 0.78 - shift * 0.05, H * 0.2, 52, 0, 6.3); ctx.fill();
@@ -941,12 +973,16 @@
       if (fade > 0) {
         ctx.save();
         ctx.globalAlpha = Math.max(0, fade);
-        ctx.textAlign = "center"; ctx.textBaseline = "middle";
         var fs = Math.max(28, Math.min(54, Math.floor(W / (text.length * 0.72))));
+        var bandH = fs * 1.9;
+        var g2 = ctx.createLinearGradient(0, H * 0.88 - bandH / 2, 0, H * 0.88 + bandH / 2);
+        g2.addColorStop(0, "rgba(0,0,0,0)"); g2.addColorStop(0.35, "rgba(0,0,0,.62)");
+        g2.addColorStop(0.75, "rgba(0,0,0,.62)"); g2.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = g2; ctx.fillRect(0, H * 0.88 - bandH / 2, W, bandH);
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
         ctx.font = "bold " + fs + "px 'Segoe UI', Tahoma, sans-serif";
-        ctx.fillStyle = "rgba(0,0,0,.45)";
-        ctx.fillText(text, W / 2 + 3, H * 0.88 + 3);
-        ctx.fillStyle = pal[3] || "#ffffff";
+        ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = 8;
+        ctx.fillStyle = "#ffffff";
         ctx.fillText(text, W / 2, H * 0.88);
         ctx.restore();
       }
