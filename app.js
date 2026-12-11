@@ -46,6 +46,8 @@
   var searchMode = false;
   var drawMode = false;
   var levelMode = false;
+  var courseMode = false;
+  var videoMode = false;
   var cooldownUntil = 0;
   var lastPromptForImage = "";
   var voiceOn = localStorage.getItem(VOICE_STORE) === "1";
@@ -283,7 +285,7 @@
     var bubble = addMsg("bot", "");
     bubble.innerHTML = '<span class="spin"></span>';
     var acc = "", first = true;
-    var sys = SYSTEM + "\nلما يطلب رسمة: ارجّع SVG واحد كامل جوه ```svg، بدون <script> وبدون صور خارجية، وبـ viewBox=\"0 0 400 400\". خليه بسيط وجميل.";
+    var sys = SYSTEM + "\nلما يطلب رسمة: ارجّع SVG واحد كامل جوه ```svg، بدون <script> وبدون صور خارجية، وبـ viewBox=\"0 0 480 480\". اعمل مشهد كامل مش عنصر واحد: خلفية (سما/أرضية/تدرّج) + 3 عناصر على الأقل مترابطة + تفاصيل صغيرة. لو طلب أسلوب (كرتون، بكسل، خطوط، مسطّح، نيون) التزم بيه. استخدم ألوان متناسقة.";
     function onTok(t) { if (first) { bubble.textContent = ""; first = false; } acc += t; bubble.textContent = acc; scrollDown(); }
     try {
       await callFree([{ role: "system", content: sys }, { role: "user", content: "ارسم: " + prompt }], onTok);
@@ -560,6 +562,276 @@
     setBusy(false);
   }
 
+
+  /* ---------- كورس ربع ساعة ---------- */
+  var K_STORE = "lazemai_knowledge";
+  var course = { running: false, topic: "", round: 0, timer: null, notes: [], stopBtn: null, startAt: 0 };
+  var ANGLES = [
+    "الأساسيات: إيه أهم 3 أفكار لازم أي مبتدئ يفهمها",
+    "أمثلة عملية: إزاي بتتستخدم في الحياة الواقعية",
+    "أخطاء شائعة: إيه اللي بيغلط فيه الناس أول مرة",
+    "أدوات: إيه أفضل الأدوات المجانية للتعلم والتطبيق",
+    "مشروع صغير: إيه أصغر مشروع يبدأ بيه",
+    "مصطلحات: أهم 5 كلمات ومصطلحات ومعناها",
+    "خطة تعلم: ترتيب منطقي للتعلم من الصفر",
+    "مقارنة: إيه الفرق بينه وبين الحاجات القريبة منه",
+    "مصادر عربية: إيه أفضل المصادر العربية المجانية",
+    "أسئلة الناس: إيه أكتر الأسئلة اللي بتتكرر عن الموضوع",
+    "مستقبل: إيه اللي بيتغير فيه دلوقتي",
+    "تجارب: إيه نصيحة واحد اتعلمه فعلاً"
+  ];
+
+  function loadKnowledge() {
+    try { return JSON.parse(localStorage.getItem(K_STORE) || "[]"); } catch (e) { return []; }
+  }
+  function saveKnowledge(list) {
+    try { localStorage.setItem(K_STORE, JSON.stringify(list.slice(-200))); } catch (e) {}
+  }
+  function knowledgeContext(topic) {
+    var all = loadKnowledge();
+    if (!all.length) return "";
+    var rel = topic ? all.filter(function (n) { return (n.topic || "").indexOf(topic) >= 0; }) : all;
+    var use = (rel.length ? rel : all).slice(-12);
+    return use.map(function (n) { return "- (" + n.topic + ") " + n.note; }).join("\n").slice(0, 2500);
+  }
+
+  function courseRoundCard(round, angle, note, sources) {
+    var wrap = el("div", "msg bot");
+    var card = el("div", "round");
+    var h = el("div", "round-head");
+    h.appendChild(el("b", null, "جولة " + round));
+    h.appendChild(el("span", "muted", angle));
+    card.appendChild(h);
+    card.appendChild(el("div", "round-body", note));
+    if (sources && sources.length) card.appendChild(sourceList(sources.slice(0, 3)));
+    wrap.appendChild(card);
+    chatEl.appendChild(wrap);
+    scrollDown();
+  }
+
+  async function courseRound() {
+    if (!course.running) return;
+    course.round++;
+    var angle = ANGLES[(course.round - 1) % ANGLES.length];
+    var topic = course.topic;
+    var st = addSys("📚 جولة " + course.round + ": " + angle + "…");
+    var hits = [], ctx = "";
+    try {
+      st.textContent = "🔎 بدور في المصادر…";
+      var ar = await wikiSearch("ar", topic + " " + angle.split(":")[0], 2);
+      var en = await wikiSearch("en", topic, 1);
+      var dd = await ddgSearch(topic);
+      hits = ar.concat(en, dd).slice(0, 6);
+      ctx = hits.map(function (h) { return (h.src || "") + " | " + (h.title || "") + ": " + (h.snippet || ""); }).join("\n").slice(0, 2000);
+      if (/برمج|كود|code|program|javascript|python/i.test(topic)) {
+        var so = await stackSearch(topic);
+        hits = hits.concat(so);
+        ctx += "\n" + so.map(function (x) { return "StackOverflow | " + x.title + ": " + x.snippet; }).join("\n");
+      }
+    } catch (e) {}
+
+    st.textContent = "✍️ بلخّص اللي اتعلمته…";
+    var note = "";
+    try {
+      await callFree([
+        { role: "system", content: "انت مدرّس بيذاكر لوحده. هتاخد موضوع وزاوية وملاحظات قديمة ومصادر. اكتب 2-3 سطور عربي مصري فيها معلومة جديدة مفيدة عن الزاوية دي، من المصادر بس، ومن غير مقدمات ولا تكرار للملاحظات القديمة. لو المصادر مفيهاش جديد قول: مفيش جديد." },
+        { role: "user", content: "الموضوع: " + topic + "\nالزاوية: " + angle + "\nالملاحظات القديمة:\n" + (course.notes.slice(-6).map(function (n) { return "- " + n; }).join("\n") || "(مفيش)") + "\n\nالمصادر:\n" + (ctx || "(مفيش)") }
+      ], function (t) { note += t; });
+    } catch (e) {
+      st.remove();
+      addSys("الجولة " + course.round + " فشلت: " + (e.message || e), true);
+      return;
+    }
+    st.remove();
+    note = note.trim();
+    if (!note) return;
+    if (/^مفيش جديد/.test(note)) {
+      addSys("جولة " + course.round + ": مفيش جديد في الزاوية دي، هنكمل.");
+    } else {
+      course.notes.push(angle + " — " + note);
+      var all = loadKnowledge();
+      all.push({ topic: topic, ts: Date.now(), angle: angle, note: note });
+      saveKnowledge(all);
+      courseRoundCard(course.round, angle, note, hits);
+    }
+    updateStopBar();
+  }
+
+  function updateStopBar() {
+    if (!course.stopBtn) return;
+    var left = Math.max(0, 15 * 60 - Math.floor((Date.now() - course.startAt) / 1000));
+    var mm = Math.floor(left / 60), ss = left % 60;
+    course.stopBtn.textContent = "⏹ وقّف الكورس (" + mm + ":" + (ss < 10 ? "0" : "") + ss + " فاضل)";
+  }
+
+  async function courseLoop() {
+    if (!course.running) return;
+    await courseRound();
+    if (!course.running) return;
+    if (Date.now() - course.startAt >= 15 * 60 * 1000) { finishCourse(); return; }
+    course.timer = setTimeout(courseLoop, 3000);
+  }
+
+  function finishCourse() {
+    course.running = false;
+    if (course.timer) clearTimeout(course.timer);
+    if (course.stopBtn) { course.stopBtn.remove(); course.stopBtn = null; }
+    var wrap = el("div", "msg bot");
+    var card = el("div", "round done");
+    card.appendChild(el("div", "round-head", "📊 تقرير الكورس: " + course.topic));
+    card.appendChild(el("div", "round-body", "خلصنا " + course.round + " جولة في 15 دقيقة، واتخزن " + course.notes.length + " ملاحظة جديدة هتستخدمها في إجاباتي بعد كده."));
+    if (course.notes.length) {
+      var ul = el("ul", "notes");
+      course.notes.slice(-10).forEach(function (n) { ul.appendChild(el("li", null, n)); });
+      card.appendChild(ul);
+    }
+    wrap.appendChild(card);
+    chatEl.appendChild(wrap);
+    scrollDown();
+  }
+
+  function startCourse(topic) {
+    if (course.running) return;
+    course.running = true; course.topic = topic; course.round = 0; course.notes = [];
+    course.startAt = Date.now();
+    addMsg("user", "📚 كورس ربع ساعة: " + topic);
+    var bar = el("div", "stopbar");
+    var btn = el("button", "mini stop", "⏹ وقّف الكورس");
+    btn.addEventListener("click", function () { finishCourse(); });
+    bar.appendChild(btn);
+    chatEl.appendChild(bar);
+    course.stopBtn = btn;
+    var tick = setInterval(updateStopBar, 1000);
+    setTimeout(function () { clearInterval(tick); }, 15 * 60 * 1000 + 5000);
+    updateStopBar();
+    addSys("يلا بينا 🚀 هفضل أذاكر «" + topic + "» وأضيف اللي بتعلمه كل جولة. سيب الصفحة مفتوحة.");
+    courseLoop();
+  }
+
+
+  /* ---------- فيديو بالكود ---------- */
+  function drawScene(ctx, t, w, h, spec) {
+    var pal = spec.palette && spec.palette.length >= 2 ? spec.palette : ["#0b0f14", "#22d3a6", "#2f8ef7"];
+    var g = ctx.createLinearGradient(0, 0, w, h);
+    g.addColorStop(0, pal[0]);
+    g.addColorStop(1, pal[1] || pal[0]);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+
+    var n = 9;
+    for (var i = 0; i < n; i++) {
+      var ph = i * 0.7;
+      var x = (w / 2) + Math.cos(t * 0.9 + ph) * (w * 0.32) * (0.5 + 0.5 * Math.sin(t * 0.5 + i));
+      var y = (h / 2) + Math.sin(t * 1.1 + ph) * (h * 0.3);
+      var r = 14 + (i % 4) * 9 + Math.sin(t * 2 + i) * 4;
+      ctx.beginPath();
+      if (spec.pattern === "مربعات") ctx.rect(x - r, y - r, r * 2, r * 2);
+      else if (spec.pattern === "مثلثات") { ctx.moveTo(x, y - r); ctx.lineTo(x + r, y + r); ctx.lineTo(x - r, y + r); ctx.closePath(); }
+      else ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fillStyle = pal[(i % (pal.length - 1)) + 1] || "#ffffff";
+      ctx.globalAlpha = 0.55 + 0.35 * Math.sin(t * 1.5 + i);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    var title = (spec.title || "لازم AI").slice(0, 40);
+    var size = Math.max(22, Math.min(46, Math.floor(w / (title.length * 0.62))));
+    ctx.font = "bold " + size + "px 'Segoe UI', Tahoma, sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    var pop = Math.min(1, t / 0.8);
+    ctx.globalAlpha = pop;
+    ctx.fillStyle = "rgba(0,0,0,.35)";
+    ctx.fillText(title, w / 2 + 2, h / 2 + 2);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(title, w / 2, h / 2);
+
+    ctx.globalAlpha = 0.75;
+    ctx.font = "14px 'Segoe UI', Tahoma, sans-serif";
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText("لازم AI", w - 46, h - 18);
+    ctx.globalAlpha = 1;
+  }
+
+  async function recordScene(spec, seconds) {
+    var canvas = document.createElement("canvas");
+    canvas.width = 640; canvas.height = 360;
+    var ctx = canvas.getContext("2d");
+    if (!canvas.captureStream || !window.MediaRecorder) throw new Error("المتصفح ده مش بيدعم التسجيل (MediaRecorder)");
+    var stream = canvas.captureStream(30);
+    var mime = "";
+    ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"].forEach(function (m) {
+      if (!mime && window.MediaRecorder.isTypeSupported(m)) mime = m;
+    });
+    if (!mime) throw new Error("المتصفح مش بيدعم webm");
+    var rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 2500000 });
+    var chunks = [];
+    rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+    var stopped = new Promise(function (res) { rec.onstop = res; });
+    rec.start();
+    var t0 = performance.now();
+    await new Promise(function (resolve) {
+      function frame() {
+        var t = (performance.now() - t0) / 1000;
+        drawScene(ctx, t, canvas.width, canvas.height, spec);
+        if (t >= seconds) return resolve();
+        requestAnimationFrame(frame);
+      }
+      frame();
+    });
+    rec.stop();
+    await stopped;
+    return new Blob(chunks, { type: "video/webm" });
+  }
+
+  async function makeVideo(prompt) {
+    if (busy) return;
+    setBusy(true);
+    addMsg("user", "🎬 فيديو: " + prompt);
+    var st = addSys("🎬 بجهز المشهد…");
+    var spec = { title: prompt.slice(0, 30), palette: ["#0b0f14", "#22d3a6", "#2f8ef7"], pattern: "دوائر" };
+    try {
+      var raw = "";
+      await callFree([
+        { role: "system", content: 'انت مصمم مشاهد متحركة. هتاخد وصف وترجع JSON فقط بالشكل {"title":"عنوان قصير بالعربي","palette":["#لون1","#لون2","#لون3"],"pattern":"دوائر" أو "مربعات" أو "مثلثات"} من غير أي كلام تاني.' },
+        { role: "user", content: prompt }
+      ], function (t) { raw += t; });
+      var d = parseJSON(raw);
+      if (d && d.title) spec = d;
+    } catch (e) { addSys("المحرك مش راضي يرد، هستخدم مشهد جاهز.", true); }
+
+    st.textContent = "🎥 بسجّل 6 ثواني فيديو…";
+    var blob;
+    try {
+      blob = await recordScene(spec, 6);
+    } catch (e) {
+      st.remove();
+      addSys("التسجيل فشل: " + (e.message || e), true);
+      setBusy(false);
+      return;
+    }
+    st.remove();
+    if (!blob || blob.size < 5000) {
+      addSys("الفيديو طلع فاضي (حجم " + (blob ? blob.size : 0) + " بايت). المتصفح مش قادر يسجل هنا.", true);
+      setBusy(false);
+      return;
+    }
+    var url = URL.createObjectURL(blob);
+    var wrap = el("div", "msg bot");
+    wrap.appendChild(el("div", "bubble", "اتفضل الفيديو 🎬 (" + Math.round(blob.size / 1024) + " كيلو، 6 ثواني)"));
+    var vw = el("div", "imgwrap");
+    var v = document.createElement("video");
+    v.src = url; v.controls = true; v.autoplay = true; v.loop = true; v.playsInline = true;
+    vw.appendChild(v);
+    var dl = el("a", "mini", "⬇ حمّل الفيديو webm");
+    dl.href = url; dl.download = "lazem-video.webm";
+    vw.appendChild(dl);
+    wrap.appendChild(vw);
+    chatEl.appendChild(wrap);
+    scrollDown();
+    history.push({ role: "user", content: "🎬 فيديو: " + prompt }, { role: "assistant", content: "عملتلك فيديو متحرك عن: " + prompt });
+    saveChat();
+    setBusy(false);
+  }
+
   /* ---------- المحركات ---------- */
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
@@ -716,7 +988,9 @@
       scrollDown();
     }
 
-    var msgs = [{ role: "system", content: SYSTEM }].concat(history.slice(-14));
+    var kc = knowledgeContext(text);
+    var sysWithMemory = SYSTEM + (kc ? "\n\nملاحظات اتعلمتها في كورسات قبل كده (استخدمها لو ليها علاقة بالسؤال):\n" + kc : "");
+    var msgs = [{ role: "system", content: sysWithMemory }].concat(history.slice(-14));
     try {
       var finish = "";
       if (key) {
@@ -771,6 +1045,8 @@
     if (searchMode) { searchMode = false; document.getElementById("btnSearch").classList.remove("on"); inputEl.placeholder = "اكتب سؤالك هنا…"; inputEl.value = ""; runSearch(text); return; }
     if (drawMode) { drawMode = false; document.getElementById("btnDraw").classList.remove("on"); inputEl.placeholder = "اكتب سؤالك هنا…"; inputEl.value = ""; drawSVG(text); return; }
     if (levelMode) { levelMode = false; inputEl.placeholder = "اكتب سؤالك هنا…"; inputEl.value = ""; runLevelTest(text); return; }
+    if (courseMode) { courseMode = false; inputEl.placeholder = "اكتب سؤالك هنا…"; inputEl.value = ""; startCourse(text); return; }
+    if (videoMode) { videoMode = false; inputEl.placeholder = "اكتب سؤالك هنا…"; inputEl.value = ""; makeVideo(text); return; }
     ask(text);
   });
 
@@ -799,6 +1075,14 @@
         inputEl.placeholder = "اكتب اللي عايز تدور عليه…"; inputEl.focus(); return;
       }
       if (c.dataset.draw) { drawSVG(c.dataset.draw); return; }
+      if (c.dataset.course) {
+        courseMode = true; searchMode = false; drawMode = false; levelMode = false; videoMode = false;
+        inputEl.placeholder = "اكتب الموضوع اللي عايز تذاكره (مثلاً: البرمجة)…"; inputEl.focus(); return;
+      }
+      if (c.dataset.video) {
+        videoMode = true; searchMode = false; drawMode = false; levelMode = false; courseMode = false;
+        inputEl.placeholder = "اوصف الفيديو اللي عايزه…"; inputEl.focus(); return;
+      }
       if (c.dataset.level) {
         levelMode = true; searchMode = false; drawMode = false;
         $("btnSearch").classList.remove("on"); $("btnDraw").classList.remove("on");
