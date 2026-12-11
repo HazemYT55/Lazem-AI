@@ -565,7 +565,7 @@
 
   /* ---------- كورس ربع ساعة ---------- */
   var K_STORE = "lazemai_knowledge";
-  var course = { running: false, topic: "", round: 0, timer: null, notes: [], stopBtn: null, startAt: 0 };
+  var course = { running: false, topic: "", round: 0, timer: null, notes: [], stopBtn: null, barEl: null, startAt: 0 };
   var ANGLES = [
     "الأساسيات: إيه أهم 3 أفكار لازم أي مبتدئ يفهمها",
     "أمثلة عملية: إزاي بتتستخدم في الحياة الواقعية",
@@ -675,7 +675,7 @@
   function finishCourse() {
     course.running = false;
     if (course.timer) clearTimeout(course.timer);
-    if (course.stopBtn) { course.stopBtn.remove(); course.stopBtn = null; }
+    if (course.barEl) { course.barEl.remove(); course.barEl = null; course.stopBtn = null; }
     var wrap = el("div", "msg bot");
     var card = el("div", "round done");
     card.appendChild(el("div", "round-head", "📊 تقرير الكورس: " + course.topic));
@@ -701,6 +701,7 @@
     bar.appendChild(btn);
     chatEl.appendChild(bar);
     course.stopBtn = btn;
+    course.barEl = bar;
     var tick = setInterval(updateStopBar, 1000);
     setTimeout(function () { clearInterval(tick); }, 15 * 60 * 1000 + 5000);
     updateStopBar();
