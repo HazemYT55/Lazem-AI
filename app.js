@@ -37,12 +37,14 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var chatEl = $("chat"), inputEl = $("input"), formEl = $("composer");
-  var sendBtn = $("btnSend"), micBtn = $("btnMic"), imgBtn = $("btnImage");
+  var sendBtn = $("btnSend"), micBtn = $("btnMic");
   var brainBadge = $("brainBadge"), limitsEl = $("limits");
 
   var history = [];          // {role:'user'|'assistant', content:string}
   var busy = false;
   var imageMode = false;
+  var searchMode = false;
+  var drawMode = false;
   var cooldownUntil = 0;
   var lastPromptForImage = "";
   var voiceOn = localStorage.getItem(VOICE_STORE) === "1";
@@ -262,6 +264,199 @@
     return url;
   }
 
+
+  /* ---------- الرسم بالكود (SVG) ---------- */
+  function cleanSvg(svg) {
+    return svg
+      .replace(/<script[\s\S]*?<\/script>/gi, "")
+      .replace(/\son\w+\s*=\s*"[^"]*"/gi, "")
+      .replace(/\son\w+\s*=\s*'[^']*'/gi, "")
+      .replace(/xlink:href\s*=\s*"https?:[^"]*"/gi, "")
+      .replace(/href\s*=\s*"https?:[^"]*"/gi, "");
+  }
+
+  async function drawSVG(prompt) {
+    if (busy) return;
+    setBusy(true);
+    addMsg("user", "🎨 " + prompt);
+    var bubble = addMsg("bot", "");
+    bubble.innerHTML = '<span class="spin"></span>';
+    var acc = "", first = true;
+    var sys = SYSTEM + "\nلما يطلب رسمة: ارجّع SVG واحد كامل جوه ```svg، بدون <script> وبدون صور خارجية، وبـ viewBox=\"0 0 400 400\". خليه بسيط وجميل.";
+    function onTok(t) { if (first) { bubble.textContent = ""; first = false; } acc += t; bubble.textContent = acc; scrollDown(); }
+    try {
+      await callFree([{ role: "system", content: sys }, { role: "user", content: "ارسم: " + prompt }], onTok);
+      var m = acc.match(/```svg([\s\S]*?)```/i) || acc.match(/(<svg[\s\S]*<\/svg>)/i);
+      bubble.parentNode.remove();
+      if (!m) { addSys("الرسمة مجتش كاملة. جرّب وصف تاني أبسط.", true); return; }
+      var svg = cleanSvg(m[1] || m[0]).trim();
+      if (svg.indexOf("<svg") < 0) { addSys("الرسمة مجتش كاملة. جرّب تاني.", true); return; }
+      var wrap = el("div", "msg bot");
+      wrap.appendChild(el("div", "bubble", "اتفضل الرسمة 🎨 (رسم بالكود، مش صورة فوتوغرافية)"));
+      var iw = el("div", "imgwrap");
+      var img = document.createElement("img");
+      img.alt = prompt;
+      img.src = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(svg)));
+      iw.appendChild(img);
+      var dl = el("a", "mini", "⬇ حمّل الرسمة SVG");
+      dl.href = img.src; dl.download = "lazem-drawing.svg";
+      iw.appendChild(dl);
+      wrap.appendChild(iw);
+      chatEl.appendChild(wrap); scrollDown();
+      history.push({ role: "user", content: "🎨 " + prompt }, { role: "assistant", content: "رسمتلك: " + prompt });
+      saveChat();
+    } catch (e) {
+      bubble.parentNode.remove();
+      addSys("الرسم فشل: " + (e.message || e), true);
+    } finally { setBusy(false); }
+  }
+
+  /* ---------- لازم سيرش ---------- */
+  var SEARCH_SYS = [
+    "انت «لازم سيرش»، محرك بحث بيقرا المصادر ويختار المفيد بس.",
+    "هتاخد سؤال المستخدم + نصوص من مصادر. استخرج الإجابة من المصادر فقط، بالعربي المصري، في ٣-٦ سطر.",
+    "اذكر اسم المصدر اللي جبت منه المعلومة.",
+    "لو المصادر مفيهاش إجابة واضحة للسؤال، اكتب في أول سطر بالظبط: NO_USEFUL_INFO وبعده سؤال واحد قصير توضّح بيه اللي محتاجه.",
+    "ما تخترعش معلومات من بره المصادر."
+  ].join("\n");
+
+  async function wikiSearch(lang, q, limit) {
+    var u = "https://" + lang + ".wikipedia.org/w/api.php?action=query&list=search&srsearch=" +
+      encodeURIComponent(q) + "&srlimit=" + limit + "&format=json&origin=*";
+    var r = await fetch(u); if (!r.ok) return [];
+    var j = await r.json();
+    return ((j.query && j.query.search) || []).map(function (x) {
+      return {
+        title: x.title,
+        snippet: (x.snippet || "").replace(/<[^>]+>/g, ""),
+        url: "https://" + lang + ".wikipedia.org/wiki/" + encodeURIComponent(x.title.replace(/ /g, "_")),
+        src: lang === "ar" ? "ويكيبيديا عربي" : "Wikipedia EN"
+      };
+    });
+  }
+  async function wikiExtract(lang, title) {
+    try {
+      var r = await fetch("https://" + lang + ".wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent(title.replace(/ /g, "_")));
+      if (!r.ok) return "";
+      var j = await r.json();
+      return j.extract || "";
+    } catch (e) { return ""; }
+  }
+  async function ddgSearch(q) {
+    try {
+      var r = await fetch("https://api.duckduckgo.com/?q=" + encodeURIComponent(q) + "&format=json&no_html=1&skip_disambig=1");
+      if (!r.ok) return [];
+      var j = await r.json();
+      var out = [];
+      if (j.AbstractText) out.push({ title: j.Heading || "DuckDuckGo", snippet: j.AbstractText, url: j.AbstractURL || "", src: "DuckDuckGo" });
+      (j.RelatedTopics || []).slice(0, 4).forEach(function (t) {
+        if (t.Text) out.push({ title: "", snippet: t.Text, url: t.FirstURL || "", src: "DuckDuckGo" });
+      });
+      return out;
+    } catch (e) { return []; }
+  }
+  async function stackSearch(q) {
+    try {
+      var r = await fetch("https://api.stackexchange.com/2.3/search/advanced?order=desc&sort=relevance&q=" +
+        encodeURIComponent(q) + "&site=stackoverflow&pagesize=3&filter=withbody");
+      if (!r.ok) return [];
+      var j = await r.json();
+      return (j.items || []).map(function (it) {
+        return {
+          title: it.title,
+          snippet: (it.body || "").replace(/<[^>]+>/g, " ").slice(0, 300),
+          url: it.link,
+          src: "Stack Overflow"
+        };
+      });
+    } catch (e) { return []; }
+  }
+
+  function sourceList(items) {
+    var box = el("div", "sources");
+    box.appendChild(el("div", "muted", "المصادر:"));
+    items.forEach(function (it) {
+      if (!it.url) return;
+      var a = el("a", "src-link", it.src + (it.title ? " — " + it.title : ""));
+      a.href = it.url; a.target = "_blank"; a.rel = "noopener";
+      box.appendChild(a);
+    });
+    return box;
+  }
+
+  async function runSearch(q) {
+    if (busy) return;
+    setBusy(true);
+    addMsg("user", "🔎 " + q);
+    var st = addSys("🔎 بدور…");
+    var found = [], extracts = [];
+    try {
+      st.textContent = "🔎 بدور في ويكيبيديا عربي…";
+      var ar = await wikiSearch("ar", q, 4);
+      found = found.concat(ar);
+      st.textContent = "🔎 بدور في ويكيبيديا إنجليزي…";
+      var en = await wikiSearch("en", q, 3);
+      found = found.concat(en);
+      st.textContent = "🔎 بدور في دك دك جو…";
+      found = found.concat(await ddgSearch(q));
+      if (/كود|برمج|javascript|python|html|خطأ|error|bug/i.test(q)) {
+        st.textContent = "🔎 بدور في ستاك أوفر فلو…";
+        found = found.concat(await stackSearch(q));
+      }
+      if (found.length) {
+        st.textContent = "📖 بقرأ الصفحات…";
+        for (var i = 0; i < Math.min(ar.length, 3); i++) {
+          var ex = await wikiExtract("ar", ar[i].title);
+          if (ex) extracts.push("[" + ar[i].title + "] " + ex);
+        }
+      }
+    } catch (e) {}
+
+    if (!found.length) {
+      st.remove();
+      addSys("مفيش نتايج خالص من المصادر. تحب أكتب السؤال بطريقة تانية؟ مثلاً اسم الشخص أو الحاجة بالظبط.", true);
+      setBusy(false);
+      return;
+    }
+
+    st.textContent = "🤔 بحكم على اللي مفيد…";
+    var ctx = found.slice(0, 10).map(function (f) {
+      return "(" + f.src + ") " + (f.title || "") + ": " + (f.snippet || "").slice(0, 300);
+    }).join("\n") + "\n\n" + extracts.join("\n").slice(0, 3000);
+
+    var ans = "";
+    try {
+      await callFree([
+        { role: "system", content: SEARCH_SYS },
+        { role: "user", content: "السؤال: " + q + "\n\nالمصادر:\n" + ctx }
+      ], function (t) { ans += t; st.textContent = "✍️ بكتب الخلاصة…"; });
+    } catch (e) {
+      st.remove();
+      addSys("البحث لقى مصادر بس المحرك مش راضي يرد دلوقتي: " + (e.message || e), true);
+      setBusy(false);
+      return;
+    }
+    st.remove();
+
+    if (/^\s*NO_USEFUL_INFO/.test(ans)) {
+      var q2 = ans.replace("NO_USEFUL_INFO", "").trim();
+      addMsg("bot", "دورت في " + found.length + " مصدر بس ملقيتش حاجة مفيدة ترد على سؤالك. " + (q2 || "تقدر توضحلي أكتر؟"));
+      chatEl.appendChild(sourceList(found.slice(0, 5)));
+      scrollDown();
+    } else {
+      var wrap = el("div", "msg bot");
+      var b = el("div", "bubble", ans.trim());
+      wrap.appendChild(b);
+      wrap.appendChild(sourceList(found.slice(0, 6)));
+      chatEl.appendChild(wrap);
+      scrollDown();
+      speak(ans);
+    }
+    history.push({ role: "user", content: q }, { role: "assistant", content: ans });
+    saveChat();
+    setBusy(false);
+  }
+
   /* ---------- المحركات ---------- */
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
@@ -393,12 +588,11 @@
   async function ask(text) {
     if (busy) return;
     setBusy(true);
-    imageMode = false; imgBtn.classList.remove("on");
     inputEl.value = "";
 
     if (/^(ارسم|ارسملي|ارسملّي|ارسملنا|صمم صورة|اعمل صورة|صورلي|صورة\s*[:：])/.test(text)) {
-      makeImage(text.replace(/^(ارسملي|ارسملّي|ارسم|صورلي|صمم صورة|اعمل صورة)\s*/,"") || text);
       setBusy(false);
+      drawSVG(text.replace(/^(ارسملي|ارسملّي|ارسم|صورلي|صمم صورة|اعمل صورة)\s*/, "") || text);
       return;
     }
 
@@ -471,20 +665,36 @@
     ev.preventDefault();
     var text = inputEl.value.trim();
     if (!text) return;
-    if (imageMode) { imageMode = false; imgBtn.classList.remove("on"); addMsg("user", text); makeImage(text); inputEl.value = ""; return; }
+    if (searchMode) { searchMode = false; document.getElementById("btnSearch").classList.remove("on"); inputEl.placeholder = "اكتب سؤالك هنا…"; inputEl.value = ""; runSearch(text); return; }
+    if (drawMode) { drawMode = false; document.getElementById("btnDraw").classList.remove("on"); inputEl.placeholder = "اكتب سؤالك هنا…"; inputEl.value = ""; drawSVG(text); return; }
     ask(text);
   });
 
-  imgBtn.addEventListener("click", function () {
-    imageMode = !imageMode;
-    imgBtn.classList.toggle("on", imageMode);
-    inputEl.placeholder = imageMode ? "اوصف الصورة اللي عايزها…" : "اكتب سؤالك هنا…";
+  var btnSearch = $("btnSearch"), btnDraw = $("btnDraw");
+  btnSearch.addEventListener("click", function () {
+    searchMode = !searchMode; drawMode = false;
+    btnSearch.classList.toggle("on", searchMode);
+    btnDraw.classList.remove("on");
+    inputEl.placeholder = searchMode ? "اكتب اللي عايز تدور عليه…" : "اكتب سؤالك هنا…";
+    inputEl.focus();
+  });
+  btnDraw.addEventListener("click", function () {
+    if (inputEl.value.trim()) { var t = inputEl.value.trim(); inputEl.value = ""; drawSVG(t); return; }
+    drawMode = !drawMode; searchMode = false;
+    btnDraw.classList.toggle("on", drawMode);
+    btnSearch.classList.remove("on");
+    inputEl.placeholder = drawMode ? "اوصف الرسمة…" : "اكتب سؤالك هنا…";
     inputEl.focus();
   });
 
   Array.prototype.forEach.call(document.querySelectorAll(".chip"), function (c) {
     c.addEventListener("click", function () {
-      if (c.dataset.image) { addMsg("user", c.dataset.image); makeImage(c.dataset.image); return; }
+      if (c.dataset.search) {
+        searchMode = true; drawMode = false;
+        $("btnSearch").classList.add("on"); $("btnDraw").classList.remove("on");
+        inputEl.placeholder = "اكتب اللي عايز تدور عليه…"; inputEl.focus(); return;
+      }
+      if (c.dataset.draw) { drawSVG(c.dataset.draw); return; }
       ask(c.dataset.prompt);
     });
   });
