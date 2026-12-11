@@ -95,3 +95,8 @@ h1{font-size:17px;margin:0}
 .spin{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-2px;margin-inline-start:6px}
 @keyframes sp{to{transform:rotate(360deg)}}
 @media (max-width:420px){ .bubble{max-width:100%} }
+
+/* المصادر */
+.sources{display:flex;flex-direction:column;gap:4px;margin-top:8px;max-width:92%}
+.src-link{font-size:12px;color:#7fc9ff;text-decoration:none;border-bottom:1px dashed rgba(127,201,255,.4);overflow-wrap:anywhere}
+.src-link:hover{color:#a9dcff}
