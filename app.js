@@ -45,6 +45,7 @@
   var imageMode = false;
   var searchMode = false;
   var drawMode = false;
+  var levelMode = false;
   var cooldownUntil = 0;
   var lastPromptForImage = "";
   var voiceOn = localStorage.getItem(VOICE_STORE) === "1";
@@ -377,7 +378,8 @@
     box.appendChild(el("div", "muted", "المصادر:"));
     items.forEach(function (it) {
       if (!it.url) return;
-      var a = el("a", "src-link", it.src + (it.title ? " — " + it.title : ""));
+      var ttl = (it.title || "").slice(0, 55);
+      var a = el("a", "src-link", it.src + (ttl ? " — " + ttl : ""));
       a.href = it.url; a.target = "_blank"; a.rel = "noopener";
       box.appendChild(a);
     });
@@ -453,6 +455,107 @@
       speak(ans);
     }
     history.push({ role: "user", content: q }, { role: "assistant", content: ans });
+    saveChat();
+    setBusy(false);
+  }
+
+
+  /* ---------- اختبار المستوى ---------- */
+  var LEVEL_SYS = [
+    "انت «اختبار المستوى» بتاع لازم AI.",
+    "المطلوب: 5 أمثلة لكل مستوى من 5 مستويات للحرف/الكلمة اللي هياخدها.",
+    "المستويات بالترتيب: سهل، متوسط، صعب، أصعب، مستوى البشر.",
+    "المثال = جملة أو استخدام قصير فيه الحرف/الكلمة، ومناسب لمستوى الصعوبة.",
+    "بعد ما تكتب الأمثلة، راجعهم بنفسك: أي مثال غلط أو مش مناسب علّمه ok=false واكتب التصحيح في fix.",
+    "لو كل أمثلة مستوى معين غلط، خلي level_ok=false للمستوى ده.",
+    "ارجع JSON فقط، بدون أي كلام قبله أو بعده، بالشكل:",
+    '{"levels":[{"name":"سهل","level_ok":true,"examples":[{"text":"...","ok":true,"fix":""}]}]}'
+  ].join("\n");
+
+  function parseJSON(txt) {
+    var m = txt.match(/\{[\s\S]*\}/);
+    if (!m) return null;
+    try { return JSON.parse(m[0]); } catch (e) { return null; }
+  }
+
+  function renderLevels(data) {
+    var wrap = el("div", "msg bot");
+    var lv = el("div", "levels");
+    var okCount = 0, total = 0;
+    (data.levels || []).forEach(function (l) {
+      var card = el("div", "level");
+      var h = el("h3");
+      h.appendChild(el("b", null, l.name || "مستوى"));
+      var exs = l.examples || [];
+      var badCount = exs.filter(function (e) { return !e.ok; }).length;
+      var tag = el("span", "tag " + (l.level_ok === false || badCount === exs.length ? "bad" : "ok"),
+        l.level_ok === false || badCount === exs.length ? "محتاج إعادة" : (badCount ? "فيه تصحيح" : "تمام"));
+      h.appendChild(tag);
+      card.appendChild(h);
+      var ol = el("ol");
+      exs.forEach(function (e) {
+        total++; if (e.ok) okCount++;
+        var li = el("li", e.ok ? "" : "bad", e.text || "");
+        if (!e.ok && e.fix) li.appendChild(el("span", "fix", "تصحيح: " + e.fix));
+        ol.appendChild(li);
+      });
+      card.appendChild(ol);
+      lv.appendChild(card);
+    });
+    wrap.appendChild(el("div", "bubble", "اختبار المستوى: " + okCount + " من " + total + " صح في أول مرة."));
+    wrap.appendChild(lv);
+    chatEl.appendChild(wrap);
+    scrollDown();
+  }
+
+  async function runLevelTest(word) {
+    if (busy) return;
+    setBusy(true);
+    addMsg("user", "🧪 اختبار المستوى: " + word);
+    var st = addSys("🧪 بجهز 5 مستويات…");
+    var raw = "";
+    try {
+      await callFree([
+        { role: "system", content: LEVEL_SYS },
+        { role: "user", content: "الحرف/الكلمة: " + word + "\nاعمل الاختبار كامل دلوقتي." }
+      ], function (t) { raw += t; st.textContent = "🧪 بكتب الأمثلة…"; });
+    } catch (e) {
+      st.remove(); addSys("الاختبار فشل: " + (e.message || e), true); setBusy(false); return;
+    }
+    var data = parseJSON(raw);
+    if (!data || !data.levels) {
+      st.remove();
+      addSys("المحرك رجّع إجابة مش منظمة، دي زي ما جت:", true);
+      renderBot(raw);
+      setBusy(false); return;
+    }
+
+    // المستويات اللي كلها غلط: نجيب مصادر ونعيد المحاولة مرة واحدة
+    var failed = (data.levels || []).filter(function (l) {
+      var exs = l.examples || [];
+      return l.level_ok === false || (exs.length && exs.every(function (e) { return !e.ok; }));
+    });
+    if (failed.length) {
+      st.textContent = "🔎 مستوى " + failed[0].name + " كله غلط، بدور على مصادر وأعيد…";
+      var ctx = "";
+      try {
+        var hits = (await wikiSearch("ar", word, 3)).concat(await ddgSearch(word));
+        ctx = hits.slice(0, 5).map(function (h) { return (h.title || "") + ": " + (h.snippet || ""); }).join("\n");
+      } catch (e) {}
+      var raw2 = "";
+      try {
+        await callFree([
+          { role: "system", content: LEVEL_SYS },
+          { role: "user", content: "الحرف/الكلمة: " + word + "\nالمحاولة الأولى فشلت في مستوى " + failed[0].name + ".\nمصادر للمساعدة:\n" + (ctx || "(مفيش)") + "\nاعمل الاختبار تاني كامل، وركّز على المستوى ده." }
+        ], function (t) { raw2 += t; st.textContent = "🔁 بيعيد المحاولة بمصادر…"; });
+        var data2 = parseJSON(raw2);
+        if (data2 && data2.levels) { data = data2; addSys("اتعملت إعادة محاولة بمصادر إضافية."); }
+      } catch (e) { addSys("إعادة المحاولة مشتغلتش: " + (e.message || e), true); }
+    }
+
+    st.remove();
+    renderLevels(data);
+    history.push({ role: "user", content: "🧪 اختبار المستوى: " + word }, { role: "assistant", content: "اتعمل اختبار المستوى لـ " + word });
     saveChat();
     setBusy(false);
   }
@@ -667,6 +770,7 @@
     if (!text) return;
     if (searchMode) { searchMode = false; document.getElementById("btnSearch").classList.remove("on"); inputEl.placeholder = "اكتب سؤالك هنا…"; inputEl.value = ""; runSearch(text); return; }
     if (drawMode) { drawMode = false; document.getElementById("btnDraw").classList.remove("on"); inputEl.placeholder = "اكتب سؤالك هنا…"; inputEl.value = ""; drawSVG(text); return; }
+    if (levelMode) { levelMode = false; inputEl.placeholder = "اكتب سؤالك هنا…"; inputEl.value = ""; runLevelTest(text); return; }
     ask(text);
   });
 
@@ -695,6 +799,11 @@
         inputEl.placeholder = "اكتب اللي عايز تدور عليه…"; inputEl.focus(); return;
       }
       if (c.dataset.draw) { drawSVG(c.dataset.draw); return; }
+      if (c.dataset.level) {
+        levelMode = true; searchMode = false; drawMode = false;
+        $("btnSearch").classList.remove("on"); $("btnDraw").classList.remove("on");
+        inputEl.placeholder = "اكتب حرف أو كلمة للاختبار…"; inputEl.focus(); return;
+      }
       ask(c.dataset.prompt);
     });
   });
