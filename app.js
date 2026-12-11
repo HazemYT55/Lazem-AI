@@ -219,9 +219,16 @@
   }
 
   /* ---------- الصور ---------- */
+  var SAFE_PREFIX = "children's cartoon illustration, cute, clean, family friendly, fully clothed, no nudity, no violence, no gore: ";
+  var BAD_WORDS = /(عاري|عارية|جنس|جنسي|سكس|إباحي|nude|naked|nsfw|sex|porn|hentai)/i;
+
   function makeImage(prompt) {
-    var url = IMG_URL + encodeURIComponent(prompt) +
-      "?width=768&height=768&nologo=true&model=flux&seed=" + Math.floor(Math.random() * 1e6);
+    if (BAD_WORDS.test(prompt)) {
+      addSys("الوصف ده مش مسموح في التطبيق. جرّب وصف تاني.", true);
+      return null;
+    }
+    var url = IMG_URL + encodeURIComponent(SAFE_PREFIX + prompt) +
+      "?width=768&height=768&nologo=true&safe=true&model=flux&seed=" + Math.floor(Math.random() * 1e6);
     var wrap = el("div", "msg bot");
     var b = el("div", "bubble", "بصوّرلك: " + prompt);
     wrap.appendChild(b);
