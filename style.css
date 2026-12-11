@@ -97,7 +97,7 @@ h1{font-size:17px;margin:0}
 @media (max-width:420px){ .bubble{max-width:100%} }
 
 /* المصادر */
-.sources{margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);max-width:92%;width:100%}
+.sources{margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);max-width:min(560px,92%);width:100%}
 .sources .muted{margin-bottom:4px;font-size:12px}
 .src-link{display:block;padding:8px 0;font-size:13px;line-height:1.55;color:#7fc9ff;text-decoration:none;border-bottom:1px solid rgba(255,255,255,.07);overflow-wrap:anywhere}
 .src-link:last-child{border-bottom:0;padding-bottom:2px}
