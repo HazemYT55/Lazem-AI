@@ -222,7 +222,13 @@
   var SAFE_PREFIX = "children's cartoon illustration, cute, clean, family friendly, fully clothed, no nudity, no violence, no gore: ";
   var BAD_WORDS = /(عاري|عارية|جنس|جنسي|سكس|إباحي|nude|naked|nsfw|sex|porn|hentai)/i;
 
+  var IMAGES_ENABLED = false; // متقفل لحد ما نلاقي محرك صور آمن
+
   function makeImage(prompt) {
+    if (!IMAGES_ENABLED) {
+      addSys("توليد الصور متوقف مؤقتًا: المحرك المجاني رجّع صور مش مناسبة، فحازم قافله لحد ما نظبط محرك آمن. الشات والكود والألعاب شغالين عادي.", true);
+      return null;
+    }
     if (BAD_WORDS.test(prompt)) {
       addSys("الوصف ده مش مسموح في التطبيق. جرّب وصف تاني.", true);
       return null;
