@@ -60,7 +60,7 @@ h1{font-size:17px;margin:0}
 
 /* صور */
 .imgwrap{margin-top:8px}
-.imgwrap img{max-width:min(360px,88vw);border-radius:14px;border:1px solid var(--line);display:block}
+.imgwrap img{width:100%;max-width:min(320px,80vw);height:auto;border-radius:14px;border:1px solid var(--line);display:block}
 .imgwrap .mini{margin-top:6px;display:inline-block;text-decoration:none}
 
 .chips{display:flex;gap:8px;overflow-x:auto;padding:6px 12px;scrollbar-width:none}
