@@ -748,12 +748,12 @@
       var y = base - bh;
       ctx.fillStyle = night ? "#0d1a2b" : "#24405c";
       ctx.fillRect(x, y, bw, bh);
-      if (night) {
-        for (var w = 0; w < 6; w++) {
-          var wx = x + 8 + (w % 3) * 16, wy = y + 12 + Math.floor(w / 3) * 22;
-          ctx.globalAlpha = 0.5 + 0.5 * Math.abs(Math.sin(t * 2 + i + w));
-          ctx.fillStyle = accent; ctx.fillRect(wx, wy, 7, 9); ctx.globalAlpha = 1;
-        }
+      for (var w = 0; w < 8; w++) {
+        var wx = x + 9 + (w % 4) * 15, wy = y + 14 + Math.floor(w / 4) * 24;
+        if (wx > x + bw - 10) continue;
+        ctx.globalAlpha = night ? (0.45 + 0.55 * Math.abs(Math.sin(t * 2 + i + w))) : 0.25;
+        ctx.fillStyle = night ? accent : "#7fb2d9";
+        ctx.fillRect(wx, wy, 7, 9); ctx.globalAlpha = 1;
       }
     }
     ctx.restore();
@@ -878,12 +878,23 @@
     ctx.restore();
   }
 
+  function mapSubject(v) {
+    var s = (v || "").toString();
+    if (/صاروخ|rocket|مركبة/i.test(s)) return "صاروخ";
+    if (/قطة|cat|هر/i.test(s)) return "قطة";
+    if (/كرة|ball/i.test(s)) return "كرة";
+    if (/لاعب|player|شخص.*ملعب/i.test(s)) return "لاعب";
+    if (/سيارة|عربية|car/i.test(s)) return "سيارة";
+    if (/شخص|بطل|hero|بنت|ولد|رجل/i.test(s)) return "شخصية";
+    return "شخصية";
+  }
+
   function drawShot(ctx, W, H, shot, lt, dur, globalT) {
     var pal = shot.palette && shot.palette.length >= 3 ? shot.palette : ["#0b0f14", "#16324a", "#22d3a6"];
     var accent = pal[2] || "#22d3a6";
     var p = Math.max(0, Math.min(1, lt / dur));
     var pan = shot.motion === "pan_يمين" ? p : shot.motion === "pan_شمال" ? 1 - p : 0.5;
-    var shift = pan * W * 0.9;
+    var shift = pan * W * 1.6;
     var zoom = shot.motion === "zoom_in" ? 1 + p * 0.22 : shot.motion === "zoom_out" ? 1.22 - p * 0.22 : 1;
 
     ctx.save();
@@ -895,7 +906,12 @@
       ctx.fillStyle = "rgba(255,225,140,.9)";
       ctx.beginPath(); ctx.arc(W * 0.78 - shift * 0.05, H * 0.2, 52, 0, 6.3); ctx.fill();
     }
-    if (shot.far === "مدينة" || shot.far === "مدينة_ليل") drawCity(ctx, W, H, globalT, shift, shot.far === "مدينة_ليل" || shot.bg === "سماء_ليل", accent);
+    if (shot.far === "مدينة" || shot.far === "مدينة_ليل") {
+      ctx.save(); ctx.globalAlpha = 0.55;
+      drawCity(ctx, W, H * 0.94, globalT, shift * 0.55, true, "#2f8ef7");
+      ctx.restore();
+      drawCity(ctx, W, H, globalT, shift, shot.far === "مدينة_ليل" || shot.bg === "سماء_ليل", accent);
+    }
     if (shot.far === "جبال" || shot.mid === "جبال") drawMountains(ctx, W, H, shift, pal[1] || "#1c3a52");
     if (shot.mid === "غابة") drawTrees(ctx, W, H, shift, "#14532d");
     if (shot.mid === "بحر" || shot.near === "بحر") drawWaves(ctx, W, H, globalT, accent);
@@ -903,7 +919,19 @@
     if (shot.near === "ملعب") drawPitch(ctx, W, H, accent);
     if (shot.near === "أرضية") drawGround(ctx, W, H, "#1f6b3a", "#0f3d22");
     if (shot.near === "طريق") { ctx.fillStyle = "#2b2f36"; ctx.fillRect(0, H * 0.74, W, H * 0.26); }
-    if (shot.subject) drawSubject(ctx, W, H, shot.subject, globalT, accent);
+    var subj = mapSubject(shot.subject);
+    if (subj) drawSubject(ctx, W, H, subj, globalT, accent);
+    // طبقة قدام داكنة بتتحرك أسرع (إحساس العمق)
+    ctx.save();
+    ctx.globalAlpha = 0.85; ctx.fillStyle = "rgba(4,8,12,.55)";
+    var off = ((pan - 0.5) * W * 1.1);
+    ctx.beginPath(); ctx.moveTo(-100 - off, H);
+    for (var fx = -100; fx <= W + 200; fx += 90) {
+      var fh = 26 + 34 * Math.abs(Math.sin((fx + off) / 120));
+      ctx.lineTo(fx - off, H - fh);
+    }
+    ctx.lineTo(W + 200 - off, H); ctx.closePath(); ctx.fill();
+    ctx.restore();
     ctx.restore();
 
     // نص المشهد
