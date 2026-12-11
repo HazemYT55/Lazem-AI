@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<title>لازم AI — ذكاء اصطناعي مجاني</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0f14'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle' fill='%2322d3a6'%3Eل%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">
+    <div class="logo">ل</div>
+    <div>
+      <h1>لازم AI</h1>
+      <p class="sub">مجاني • من غير مفتاح • بيفهم عربي</p>
+    </div>
+  </div>
+  <div class="top-actions">
+    <span id="brainBadge" class="badge" title="المحرك الشغال">محرك مجاني</span>
+    <button id="btnSettings" class="icon-btn" title="الإعدادات" aria-label="الإعدادات">⚙️</button>
+  </div>
+</header>
+
+<main id="chat" class="chat" aria-live="polite">
+  <div class="msg bot">
+    <div class="bubble">
+      <p>أهلاً يا حازم 👋 أنا <b>لازم AI</b>، مساعدك المجاني.</p>
+      <p>أقدر أتكلم معاك بالعربي، أسمعك بالمايك، أرد عليك بصوت، أعملك صور، وأكتب كود وألعاب تشغّلها على طول.</p>
+      <p class="muted">جرّب: «اعملي لعبة ثعبان» أو «ارسملي قطة روبوت» أو «اكتبلي بوت ABH».</p>
+    </div>
+  </div>
+</main>
+
+<div class="chips" id="chips">
+  <button class="chip" data-prompt="اعملي لعبة ثعبان كاملة بلعبة واحدة HTML">🎮 لعبة ثعبان</button>
+  <button class="chip" data-image="قطة روبوت لطيفة بألوان نيون">🖼️ ارسملي صورة</button>
+  <button class="chip" data-prompt="اكتبلي بوت ABH جاهز اسمه MyBot وشخصيته مرحة">🤖 بوت ABH</button>
+  <button class="chip" data-prompt="اشرحلي ABH بإيجاز وبالعامية">📘 يعني إيه ABH؟</button>
+</div>
+
+<form id="composer" class="composer" autocomplete="off">
+  <button type="button" id="btnMic" class="icon-btn" title="اتكلم بالمايك">🎤</button>
+  <input id="input" type="text" placeholder="اكتب سؤالك هنا…" aria-label="اكتب سؤالك" />
+  <button type="button" id="btnImage" class="icon-btn" title="اعمل صورة">🖼️</button>
+  <button type="submit" id="btnSend" class="send">إرسال</button>
+</form>
+
+<p class="limits" id="limits">
+  مش بيعمل فيديو (مفيش فيديو مجاني)، ومش بيتحكم في جهازك، وبيرد بالسرعة المتاحة للمحرك المجاني. الكود والألعاب بيشتغلوا جوه الصفحة بس.
+</p>
+
+<div id="settings" class="sheet hidden" role="dialog" aria-modal="true" aria-label="الإعدادات">
+  <div class="sheet-card">
+    <h2>الإعدادات</h2>
+    <label class="row">
+      <span>مفتاح Gemini (اختياري)</span>
+      <input id="keyInput" type="password" placeholder="الصق المفتاح هنا لو عندك" />
+    </label>
+    <p class="hint">المفتاح بيتخزن في المتصفح بس (localStorage) ومش بيتبعت لحد. لو سيبته فاضي، التطبيق بيشتغل بالمحرك المجاني من غير مفتاح.</p>
+    <label class="row inline">
+      <input id="voiceToggle" type="checkbox" />
+      <span>اقرأ الردود بصوت</span>
+    </label>
+    <div class="sheet-actions">
+      <button id="btnClear" class="ghost">امسح المحادثة</button>
+      <button id="btnSave" class="send">حفظ</button>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
