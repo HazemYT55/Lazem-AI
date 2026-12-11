@@ -29,6 +29,7 @@
     "اتكلم بالعربي المصري البسيط، ردودك قصيرة ومفيدة، وبطريقة ودودة زي صاحب بيساعد صاحبه.",
     "ممنوع تقول إنك GPT أو إنك من OpenAI أو من Google؛ انت لازم AI.",
     "لما حد يطلب كود أو لعبة: رجّع ملف HTML واحد كامل (HTML+CSS+JS في نفس الملف) جوه ```html، من غير أي ملفات أو مكتبات من النت، ويكون شغال على الموبايل باللمس وعلى الكمبيوتر بالكيبورد، والواجهة بالعربي.",
+    "مهم: خلي الكود مختصر جداً — بدون تعليقات، CSS على سطر واحد لكل قاعدة، وأسماء متغيرات قصيرة. لازم اللعبة تخلص في أقل من 1200 توكن عشان تطلع كاملة.",
     "أي لغة برمجة تانية: رجّع الكود في بلوك كود عادي واشرحله باختصار إن تشغيله جوه الصفحة للـHTML/JS بس.",
     "مش بتعمل فيديو، ومش بتتحكم في جهاز المستخدم، ومش بتفتح برامج. لو طلب حاجة زي كده، قوله بصراحة وقترح بديل.",
     ABH_REF
@@ -200,7 +201,14 @@
       blocks.push({ lang: (m[1] || "").toLowerCase(), code: m[2] });
       last = re.lastIndex;
     }
-    plain += text.slice(last);
+    var rest = text.slice(last);
+    var open = rest.match(/```(\w+)?\n([\s\S]*)$/);
+    if (open && open[2] && open[2].trim()) {
+      plain += rest.slice(0, open.index);
+      blocks.push({ lang: (open[1] || "").toLowerCase(), code: open[2] });
+    } else {
+      plain += rest;
+    }
     if (plain.trim()) b.textContent = plain.trim();
     if (!b.textContent && blocks.length) b.textContent = "اتفضل 👇";
     wrap.appendChild(b);
@@ -257,6 +265,7 @@
 
   async function callFree(messages, onToken) {
     var attempts = 0;
+    var finish = "";
     while (attempts < 2) {
       attempts++;
       var wait = cooldownUntil - Date.now();
@@ -290,12 +299,14 @@
             if (!payload || payload === "[DONE]") continue;
             try {
               var j = JSON.parse(payload);
-              var t = (j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content) || "";
+              var ch = (j.choices && j.choices[0]) || {};
+              var t = (ch.delta && ch.delta.content) || "";
+              if (ch.finish_reason) finish = ch.finish_reason;
               if (t) onToken(t);
             } catch (e) {}
           }
         }
-        return;
+        return finish;
       }
       var bodyText = "";
       try { bodyText = await res.text(); } catch (e) {}
@@ -335,6 +346,7 @@
       throw new Error(msg);
     }
     var reader = res.body.getReader(), dec = new TextDecoder(), buf = "";
+    var finish = "";
     while (true) {
       var c = await reader.read();
       if (c.done) break;
@@ -348,11 +360,14 @@
         if (!p || p === "[DONE]") continue;
         try {
           var jj = JSON.parse(p);
-          var parts = (jj.candidates && jj.candidates[0] && jj.candidates[0].content && jj.candidates[0].content.parts) || [];
+          var cand = (jj.candidates && jj.candidates[0]) || {};
+          if (cand.finishReason === "MAX_TOKENS") finish = "length";
+          var parts = (cand.content && cand.content.parts) || [];
           parts.forEach(function (pt) { if (pt.text) onToken(pt.text); });
         } catch (e) {}
       }
     }
+    return finish;
   }
 
   /* ---------- الحلقة الرئيسية ---------- */
@@ -393,18 +408,33 @@
 
     var msgs = [{ role: "system", content: SYSTEM }].concat(history.slice(-14));
     try {
+      var finish = "";
       if (key) {
         brainBadge.textContent = "Gemini";
-        try { await callGemini(key, msgs, onToken); }
+        try { finish = await callGemini(key, msgs, onToken); }
         catch (e) {
           addSys("مفتاح Gemini مشتغلش (" + e.message + ")، هرجع للمحرك المجاني.", true);
           brainBadge.textContent = "محرك مجاني";
           acc = ""; first = true;
-          await callFree(msgs, onToken);
+          finish = await callFree(msgs, onToken);
         }
       } else {
         brainBadge.textContent = "محرك مجاني";
-        await callFree(msgs, onToken);
+        finish = await callFree(msgs, onToken);
+      }
+
+      // لو الرد اتقطع (طول التوكنز) نكمل تلقائيًا مرة أو مرتين
+      var guard = 0;
+      while (finish === "length" && guard < 2) {
+        guard++;
+        addSys("الرد طويل فاتقطع، بكمّل…");
+        var contMsgs = msgs.concat([
+          { role: "assistant", content: acc },
+          { role: "user", content: "كمّل من غير أي مقدمات ومن غير ما تعيد اللي كتبته، من النقطة اللي وقفت عندها بالظبط." }
+        ]);
+        var before = acc.length;
+        finish = key ? await callGemini(key, contMsgs, onToken) : await callFree(contMsgs, onToken);
+        if (acc.length === before) break;
       }
       if (!acc.trim()) { bubble.textContent = "مفيش رد جاي من المحرك. جرّب تاني."; }
       else {
