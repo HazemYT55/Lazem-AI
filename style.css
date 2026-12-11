@@ -116,3 +116,13 @@ h1{font-size:17px;margin:0}
 .tag{font-size:11px;padding:2px 7px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
 .tag.ok{color:var(--acc);border-color:rgba(34,211,166,.4)}
 .tag.bad{color:#ffb4b4;border-color:#7f2b2b}
+
+/* كورس ربع ساعة */
+.round{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:10px 12px;max-width:92%;width:100%}
+.round-head{display:flex;justify-content:space-between;gap:8px;font-size:13px;margin-bottom:6px;flex-wrap:wrap}
+.round-body{font-size:14px;line-height:1.6;white-space:pre-wrap}
+.round.done{border-color:rgba(34,211,166,.45)}
+.notes{margin:8px 0 0;padding-inline-start:18px;font-size:13px;line-height:1.6}
+.stopbar{position:sticky;bottom:70px;align-self:center;z-index:4;margin:6px 0}
+.mini.stop{background:#3a1d1d;border-color:#7f2b2b;color:#ffb4b4;padding:9px 14px;font-size:13px}
+video{width:100%;max-width:min(420px,86vw);border-radius:14px;border:1px solid var(--line);display:block;background:#000}
