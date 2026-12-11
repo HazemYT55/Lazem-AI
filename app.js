@@ -1043,11 +1043,11 @@
     var now = ctx.currentTime + 0.08;
     var master = ctx.createGain();
     var comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -14; comp.ratio.value = 6; comp.knee.value = 12;
+    comp.threshold.value = -10; comp.ratio.value = 8; comp.knee.value = 10;
     master.connect(comp); comp.connect(dest);
     master.gain.setValueAtTime(0.0001, now);
-    master.gain.linearRampToValueAtTime(0.8, now + 0.4);
-    master.gain.setValueAtTime(0.8, Math.max(now + 0.5, now + total - 1.1));
+    master.gain.linearRampToValueAtTime(2.3, now + 0.4);
+    master.gain.setValueAtTime(2.3, Math.max(now + 0.5, now + total - 1.1));
     master.gain.linearRampToValueAtTime(0.0001, now + total - 0.05);
 
     var tempo = mood === "سريع" ? 132 : mood === "ملحمي" ? 100 : 76;
@@ -1055,7 +1055,7 @@
     var scale = mood === "ملحمي" ? [0, 2, 3, 7, 8, 12] : mood === "سريع" ? [0, 2, 4, 7, 9, 12] : [0, 3, 5, 7, 10, 12];
     var root = mood === "ملحمي" ? 110 : mood === "سريع" ? 146.83 : 130.81;
     var padType = mood === "ملحمي" ? "sawtooth" : "triangle";
-    var padGain = mood === "سريع" ? 0.05 : 0.075;
+    var padGain = mood === "سريع" ? 0.07 : 0.1;
 
     // باد لكل مشهد + أربيجيو
     var perShot = total / shotCount;
