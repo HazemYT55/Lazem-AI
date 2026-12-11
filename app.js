@@ -710,51 +710,249 @@
   }
 
 
-  /* ---------- فيديو بالكود ---------- */
-  function drawScene(ctx, t, w, h, spec) {
-    var pal = spec.palette && spec.palette.length >= 2 ? spec.palette : ["#0b0f14", "#22d3a6", "#2f8ef7"];
-    var g = ctx.createLinearGradient(0, 0, w, h);
-    g.addColorStop(0, pal[0]);
-    g.addColorStop(1, pal[1] || pal[0]);
-    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  /* ---------- فيديو متحرك بالكود (ستوري بورد) ---------- */
+  var VIDEO_SYS = [
+    "انت مخرج رسوم متحركة بسيطة بالكود.",
+    "هتاخد فكرة وهترجع ستوري بورد 3 إلى 5 مشاهد، كل مشهد 2-4 ثواني، بشكل JSON فقط بدون أي كلام تاني:",
+    '{"title":"عنوان الفيديو","shots":[{"title":"سطر نص قصير للمشهد","palette":["#خلفية1","#خلفية2","#لون_مميز","#لون_النص"],"bg":"سماء_ليل|سماء_نهار","far":"مدينة|جبال|نجوم|مدينة_ليل|مفيش","mid":"غابة|بحر|جبال|مباني|مفيش","near":"أرضية|ملعب|بحر|طريق|مفيش","subject":"صاروخ|قطة|كرة|لاعب|سيارة|شخصية|قمر","motion":"pan_يمين|pan_شمال|zoom_in|zoom_out|ثابت"}]}',
+    "استخدم قيم الحقول دي بالظبط. اختار عناصر تناسب الفكرة. متكتبش كود."
+  ].join("\n");
 
-    var n = 9;
-    for (var i = 0; i < n; i++) {
-      var ph = i * 0.7;
-      var x = (w / 2) + Math.cos(t * 0.9 + ph) * (w * 0.32) * (0.5 + 0.5 * Math.sin(t * 0.5 + i));
-      var y = (h / 2) + Math.sin(t * 1.1 + ph) * (h * 0.3);
-      var r = 14 + (i % 4) * 9 + Math.sin(t * 2 + i) * 4;
-      ctx.beginPath();
-      if (spec.pattern === "مربعات") ctx.rect(x - r, y - r, r * 2, r * 2);
-      else if (spec.pattern === "مثلثات") { ctx.moveTo(x, y - r); ctx.lineTo(x + r, y + r); ctx.lineTo(x - r, y + r); ctx.closePath(); }
-      else ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fillStyle = pal[(i % (pal.length - 1)) + 1] || "#ffffff";
-      ctx.globalAlpha = 0.55 + 0.35 * Math.sin(t * 1.5 + i);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-
-    var title = (spec.title || "لازم AI").slice(0, 40);
-    var size = Math.max(22, Math.min(46, Math.floor(w / (title.length * 0.62))));
-    ctx.font = "bold " + size + "px 'Segoe UI', Tahoma, sans-serif";
-    ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    var pop = Math.min(1, t / 0.8);
-    ctx.globalAlpha = pop;
-    ctx.fillStyle = "rgba(0,0,0,.35)";
-    ctx.fillText(title, w / 2 + 2, h / 2 + 2);
-    ctx.fillStyle = "#ffffff";
-    ctx.fillText(title, w / 2, h / 2);
-
-    ctx.globalAlpha = 0.75;
-    ctx.font = "14px 'Segoe UI', Tahoma, sans-serif";
-    ctx.fillStyle = "#ffffff";
-    ctx.fillText("لازم AI", w - 46, h - 18);
-    ctx.globalAlpha = 1;
+  function vGrad(ctx, W, H, c1, c2, y1, y2) {
+    var g = ctx.createLinearGradient(0, y1 == null ? 0 : y1, 0, y2 == null ? H : y2);
+    g.addColorStop(0, c1); g.addColorStop(1, c2);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   }
 
-  async function recordScene(spec, seconds) {
+  function drawStars(ctx, W, H, t, shift) {
+    ctx.save();
+    for (var i = 0; i < 90; i++) {
+      var x = ((i * 137.5) % W) - shift * 0.1; if (x < 0) x += W;
+      var y = (i * 61.3) % (H * 0.7);
+      var r = (i % 3 === 0) ? 2.2 : 1.3;
+      ctx.globalAlpha = 0.35 + 0.55 * Math.abs(Math.sin(t * 1.5 + i));
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath(); ctx.arc(x, y, r, 0, 6.3); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawCity(ctx, W, H, t, shift, night, accent) {
+    var base = H * 0.78;
+    ctx.save();
+    for (var i = 0; i < 14; i++) {
+      var bw = 60 + ((i * 37) % 50);
+      var bh = 90 + ((i * 73) % 190);
+      var x = (i * 95) - (shift * 0.25) % (W + 200);
+      if (x < -160) x += W + 200;
+      var y = base - bh;
+      ctx.fillStyle = night ? "#0d1a2b" : "#24405c";
+      ctx.fillRect(x, y, bw, bh);
+      if (night) {
+        for (var w = 0; w < 6; w++) {
+          var wx = x + 8 + (w % 3) * 16, wy = y + 12 + Math.floor(w / 3) * 22;
+          ctx.globalAlpha = 0.5 + 0.5 * Math.abs(Math.sin(t * 2 + i + w));
+          ctx.fillStyle = accent; ctx.fillRect(wx, wy, 7, 9); ctx.globalAlpha = 1;
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawMountains(ctx, W, H, shift, color) {
+    var base = H * 0.8;
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.moveTo(-200, base);
+    for (var x = -200; x <= W + 200; x += 40) {
+      var h = base - (110 + 70 * Math.abs(Math.sin((x + shift * 0.15) / 190)));
+      ctx.lineTo(x, h);
+    }
+    ctx.lineTo(W + 200, base); ctx.lineTo(W + 200, H); ctx.lineTo(-200, H); ctx.closePath(); ctx.fill();
+  }
+
+  function drawTrees(ctx, W, H, shift, color) {
+    var base = H * 0.84;
+    for (var i = 0; i < 9; i++) {
+      var x = (i * 165) - (shift * 0.4) % (W + 300);
+      if (x < -120) x += W + 300;
+      var h = 130 + (i % 3) * 40;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(x, base); ctx.lineTo(x + 55, base - h); ctx.lineTo(x + 110, base);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#3b2a1d"; ctx.fillRect(x + 48, base - 20, 14, 24);
+    }
+  }
+
+  function drawWaves(ctx, W, H, t, accent) {
+    var base = H * 0.8;
+    ctx.save();
+    for (var k = 0; k < 3; k++) {
+      ctx.beginPath();
+      ctx.moveTo(0, base + k * 26);
+      for (var x = 0; x <= W; x += 24) {
+        ctx.lineTo(x, base + k * 26 + Math.sin((x / 90) + t * 1.8 + k) * 7);
+      }
+      ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath();
+      ctx.globalAlpha = 0.55 - k * 0.12;
+      ctx.fillStyle = accent; ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawGround(ctx, W, H, c1, c2) {
+    var g = ctx.createLinearGradient(0, H * 0.72, 0, H);
+    g.addColorStop(0, c1); g.addColorStop(1, c2);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(0, H * 0.78);
+    ctx.quadraticCurveTo(W * 0.3, H * 0.70, W * 0.6, H * 0.77);
+    ctx.quadraticCurveTo(W * 0.85, H * 0.82, W, H * 0.75);
+    ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath(); ctx.fill();
+  }
+
+  function drawPitch(ctx, W, H, accent) {
+    ctx.fillStyle = "#1f7a3d"; ctx.fillRect(0, H * 0.62, W, H * 0.38);
+    ctx.strokeStyle = "rgba(255,255,255,.65)"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(0, H * 0.62); ctx.lineTo(W, H * 0.62); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(W / 2, H * 0.82, 120, 42, 0, 0, 6.3); ctx.stroke();
+    ctx.fillStyle = "rgba(255,255,255,.85)";
+    ctx.fillRect(W - 90, H * 0.66, 12, H * 0.2); ctx.fillRect(W - 210, H * 0.66, 12, H * 0.2);
+    ctx.fillRect(W - 210, H * 0.66, 132, 12);
+  }
+
+  function drawSubject(ctx, W, H, kind, t, accent) {
+    var cx = W * (0.5 + 0.18 * Math.sin(t * 0.9));
+    var cy = H * 0.62 + 26 * Math.sin(t * 2.2);
+    ctx.save();
+    if (kind === "صاروخ") {
+      var ry = H * 0.62 - ((t * 90) % (H * 0.55));
+      ctx.translate(cx, ry);
+      ctx.fillStyle = "#e8eef7";
+      ctx.beginPath(); ctx.moveTo(0, -60); ctx.quadraticCurveTo(26, -10, 20, 50); ctx.lineTo(-20, 50); ctx.quadraticCurveTo(-26, -10, 0, -60); ctx.fill();
+      ctx.fillStyle = accent;
+      ctx.beginPath(); ctx.moveTo(-20, 30); ctx.lineTo(-42, 62); ctx.lineTo(-20, 56); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(20, 30); ctx.lineTo(42, 62); ctx.lineTo(20, 56); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#ffb347";
+      ctx.beginPath(); ctx.moveTo(-10, 50); ctx.lineTo(0, 92 + 12 * Math.sin(t * 18)); ctx.lineTo(10, 50); ctx.closePath(); ctx.fill();
+    } else if (kind === "قطة") {
+      ctx.translate(cx, cy + Math.abs(Math.sin(t * 2.4)) * -46);
+      ctx.fillStyle = accent;
+      ctx.beginPath(); ctx.ellipse(0, 10, 46, 34, 0, 0, 6.3); ctx.fill();
+      ctx.beginPath(); ctx.arc(34, -18, 24, 0, 6.3); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(18, -34); ctx.lineTo(24, -58); ctx.lineTo(36, -38); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(40, -36); ctx.lineTo(50, -58); ctx.lineTo(56, -32); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#0b0f14";
+      ctx.beginPath(); ctx.arc(42, -20, 3.2, 0, 6.3); ctx.fill();
+      ctx.beginPath(); ctx.arc(30, -20, 3.2, 0, 6.3); ctx.fill();
+    } else if (kind === "كرة") {
+      var by = H * 0.74 - Math.abs(Math.sin(t * 3)) * 90;
+      ctx.translate(W * 0.5 + Math.sin(t * 1.2) * W * 0.3, by);
+      ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.arc(0, 0, 30, 0, 6.3); ctx.fill();
+      ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(0, 0, 11, 0, 6.3); ctx.fill();
+    } else if (kind === "لاعب") {
+      ctx.translate(cx, cy + 10);
+      ctx.fillStyle = accent;
+      ctx.fillRect(-16, -60, 32, 56);
+      ctx.fillStyle = "#f2c9a0"; ctx.beginPath(); ctx.arc(0, -72, 16, 0, 6.3); ctx.fill();
+      ctx.strokeStyle = "#0b0f14"; ctx.lineWidth = 9;
+      ctx.beginPath(); ctx.moveTo(-6, 0); ctx.lineTo(-20 - 10 * Math.sin(t * 6), 44); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(22 + 10 * Math.sin(t * 6), 44); ctx.stroke();
+    } else if (kind === "سيارة") {
+      ctx.translate(((t * 260) % (W + 300)) - 150, H * 0.76);
+      ctx.fillStyle = accent;
+      ctx.beginPath(); ctx.moveTo(-70, 0); ctx.lineTo(-50, -34); ctx.lineTo(30, -34); ctx.lineTo(58, 0); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#0b0f14";
+      ctx.beginPath(); ctx.arc(-38, 4, 15, 0, 6.3); ctx.fill();
+      ctx.beginPath(); ctx.arc(34, 4, 15, 0, 6.3); ctx.fill();
+    } else {
+      ctx.translate(cx, cy);
+      ctx.fillStyle = accent;
+      ctx.beginPath(); ctx.arc(0, 0, 40, 0, 6.3); ctx.fill();
+      ctx.fillStyle = "#0b0f14";
+      ctx.beginPath(); ctx.arc(-13, -8, 5, 0, 6.3); ctx.fill();
+      ctx.beginPath(); ctx.arc(13, -8, 5, 0, 6.3); ctx.fill();
+      ctx.strokeStyle = "#0b0f14"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(0, 4, 16, 0.2, Math.PI - 0.2); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawShot(ctx, W, H, shot, lt, dur, globalT) {
+    var pal = shot.palette && shot.palette.length >= 3 ? shot.palette : ["#0b0f14", "#16324a", "#22d3a6"];
+    var accent = pal[2] || "#22d3a6";
+    var p = Math.max(0, Math.min(1, lt / dur));
+    var pan = shot.motion === "pan_يمين" ? p : shot.motion === "pan_شمال" ? 1 - p : 0.5;
+    var shift = pan * W * 0.9;
+    var zoom = shot.motion === "zoom_in" ? 1 + p * 0.22 : shot.motion === "zoom_out" ? 1.22 - p * 0.22 : 1;
+
+    ctx.save();
+    ctx.translate(W / 2, H / 2); ctx.scale(zoom, zoom); ctx.translate(-W / 2, -H / 2);
+
+    vGrad(ctx, W, H, pal[0], pal[1] || pal[0]);
+    if (shot.bg === "سماء_ليل" || shot.far === "نجوم") drawStars(ctx, W, H, globalT, shift);
+    if (shot.bg === "سماء_نهار") {
+      ctx.fillStyle = "rgba(255,225,140,.9)";
+      ctx.beginPath(); ctx.arc(W * 0.78 - shift * 0.05, H * 0.2, 52, 0, 6.3); ctx.fill();
+    }
+    if (shot.far === "مدينة" || shot.far === "مدينة_ليل") drawCity(ctx, W, H, globalT, shift, shot.far === "مدينة_ليل" || shot.bg === "سماء_ليل", accent);
+    if (shot.far === "جبال" || shot.mid === "جبال") drawMountains(ctx, W, H, shift, pal[1] || "#1c3a52");
+    if (shot.mid === "غابة") drawTrees(ctx, W, H, shift, "#14532d");
+    if (shot.mid === "بحر" || shot.near === "بحر") drawWaves(ctx, W, H, globalT, accent);
+    if (shot.mid === "مباني") drawCity(ctx, W, H, globalT, shift, false, accent);
+    if (shot.near === "ملعب") drawPitch(ctx, W, H, accent);
+    if (shot.near === "أرضية") drawGround(ctx, W, H, "#1f6b3a", "#0f3d22");
+    if (shot.near === "طريق") { ctx.fillStyle = "#2b2f36"; ctx.fillRect(0, H * 0.74, W, H * 0.26); }
+    if (shot.subject) drawSubject(ctx, W, H, shot.subject, globalT, accent);
+    ctx.restore();
+
+    // نص المشهد
+    var text = (shot.title || "").slice(0, 48);
+    if (text) {
+      var fade = Math.min(1, Math.min(lt / 0.45, (dur - lt) / 0.45));
+      if (fade > 0) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, fade);
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        var fs = Math.max(28, Math.min(54, Math.floor(W / (text.length * 0.72))));
+        ctx.font = "bold " + fs + "px 'Segoe UI', Tahoma, sans-serif";
+        ctx.fillStyle = "rgba(0,0,0,.45)";
+        ctx.fillText(text, W / 2 + 3, H * 0.88 + 3);
+        ctx.fillStyle = pal[3] || "#ffffff";
+        ctx.fillText(text, W / 2, H * 0.88);
+        ctx.restore();
+      }
+    }
+    // ترقيم/براندنج
+    ctx.save();
+    ctx.globalAlpha = 0.6; ctx.fillStyle = "#fff";
+    ctx.font = "16px 'Segoe UI', Tahoma, sans-serif"; ctx.textAlign = "left";
+    ctx.fillText("لازم AI", 24, H - 22);
+    ctx.restore();
+  }
+
+  function drawFrame(ctx, W, H, board, t, total) {
+    var shots = board.shots || [];
+    if (!shots.length) return;
+    var per = total / shots.length;
+    var idx = Math.min(shots.length - 1, Math.floor(t / per));
+    var lt = t - idx * per;
+    var shot = shots[idx];
+    var trans = 0.35;
+    if (idx > 0 && lt < trans) {
+      drawShot(ctx, W, H, shots[idx - 1], per, per, t);
+      ctx.save(); ctx.globalAlpha = lt / trans; drawShot(ctx, W, H, shot, lt, per, t); ctx.restore();
+    } else {
+      drawShot(ctx, W, H, shot, lt, per, t);
+    }
+    // شريط تقدم
+    ctx.fillStyle = "rgba(255,255,255,.18)"; ctx.fillRect(0, H - 5, W, 5);
+    ctx.fillStyle = "#22d3a6"; ctx.fillRect(0, H - 5, W * (t / total), 5);
+  }
+
+  async function recordBoard(board, total, W, H) {
     var canvas = document.createElement("canvas");
-    canvas.width = 640; canvas.height = 360;
+    canvas.width = W; canvas.height = H;
     var ctx = canvas.getContext("2d");
     if (!canvas.captureStream || !window.MediaRecorder) throw new Error("المتصفح ده مش بيدعم التسجيل (MediaRecorder)");
     var stream = canvas.captureStream(30);
@@ -763,7 +961,7 @@
       if (!mime && window.MediaRecorder.isTypeSupported(m)) mime = m;
     });
     if (!mime) throw new Error("المتصفح مش بيدعم webm");
-    var rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 2500000 });
+    var rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 3000000 });
     var chunks = [];
     rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
     var stopped = new Promise(function (res) { rec.onstop = res; });
@@ -772,8 +970,8 @@
     await new Promise(function (resolve) {
       function frame() {
         var t = (performance.now() - t0) / 1000;
-        drawScene(ctx, t, canvas.width, canvas.height, spec);
-        if (t >= seconds) return resolve();
+        drawFrame(ctx, W, H, board, Math.min(t, total), total);
+        if (t >= total) return resolve();
         requestAnimationFrame(frame);
       }
       frame();
@@ -783,41 +981,45 @@
     return new Blob(chunks, { type: "video/webm" });
   }
 
+  function fallbackBoard(prompt) {
+    var t = (prompt || "فيديو").slice(0, 30);
+    return { title: t, shots: [
+      { title: t, palette: ["#0b1a2b", "#16324a", "#22d3a6", "#ffffff"], bg: "سماء_ليل", far: "نجوم", mid: "جبال", near: "أرضية", subject: "شخصية", motion: "zoom_in" },
+      { title: "بتبدأ الحكاية", palette: ["#2b1030", "#5b1f6b", "#f0a", "#ffffff"], bg: "سماء_ليل", far: "مدينة_ليل", mid: "مفيش", near: "أرضية", subject: "شخصية", motion: "pan_يمين" },
+      { title: "لازم AI", palette: ["#0b0f14", "#22d3a6", "#2f8ef7", "#ffffff"], bg: "سماء_نهار", far: "مدينة", mid: "جبال", near: "أرضية", subject: "صاروخ", motion: "pan_شمال" }
+    ] };
+  }
+
   async function makeVideo(prompt) {
     if (busy) return;
     setBusy(true);
     addMsg("user", "🎬 فيديو: " + prompt);
-    var st = addSys("🎬 بجهز المشهد…");
-    var spec = { title: prompt.slice(0, 30), palette: ["#0b0f14", "#22d3a6", "#2f8ef7"], pattern: "دوائر" };
+    var st = addSys("🎬 بكتب الستوري بورد…");
+    var board = null;
     try {
       var raw = "";
       await callFree([
-        { role: "system", content: 'انت مصمم مشاهد متحركة. هتاخد وصف وترجع JSON فقط بالشكل {"title":"عنوان قصير بالعربي","palette":["#لون1","#لون2","#لون3"],"pattern":"دوائر" أو "مربعات" أو "مثلثات"} من غير أي كلام تاني.' },
+        { role: "system", content: VIDEO_SYS },
         { role: "user", content: prompt }
       ], function (t) { raw += t; });
-      var d = parseJSON(raw);
-      if (d && d.title) spec = d;
-    } catch (e) { addSys("المحرك مش راضي يرد، هستخدم مشهد جاهز.", true); }
+      board = parseJSON(raw);
+    } catch (e) { addSys("المحرك مش راضي يرد، هستخدم ستوري بورد جاهز.", true); }
+    if (!board || !board.shots || !board.shots.length) board = fallbackBoard(prompt);
+    board.shots = board.shots.slice(0, 5);
 
-    st.textContent = "🎥 بسجّل 6 ثواني فيديو…";
+    var total = Math.max(10, Math.min(15, board.shots.length * 3.4));
+    st.textContent = "🎥 بسجّل " + Math.round(total) + " ثانية (1280×720)…";
     var blob;
-    try {
-      blob = await recordScene(spec, 6);
-    } catch (e) {
-      st.remove();
-      addSys("التسجيل فشل: " + (e.message || e), true);
-      setBusy(false);
-      return;
-    }
+    try { blob = await recordBoard(board, total, 1280, 720); }
+    catch (e) { st.remove(); addSys("التسجيل فشل: " + (e.message || e), true); setBusy(false); return; }
     st.remove();
-    if (!blob || blob.size < 5000) {
-      addSys("الفيديو طلع فاضي (حجم " + (blob ? blob.size : 0) + " بايت). المتصفح مش قادر يسجل هنا.", true);
-      setBusy(false);
-      return;
+    if (!blob || blob.size < 20000) {
+      addSys("الفيديو طلع فاضي أو صغير أوي (" + (blob ? blob.size : 0) + " بايت). المتصفح مش قادر يسجل هنا.", true);
+      setBusy(false); return;
     }
     var url = URL.createObjectURL(blob);
     var wrap = el("div", "msg bot");
-    wrap.appendChild(el("div", "bubble", "اتفضل الفيديو 🎬 (" + Math.round(blob.size / 1024) + " كيلو، 6 ثواني)"));
+    wrap.appendChild(el("div", "bubble", "اتفضل الفيديو 🎬 " + (board.title ? "«" + board.title + "» " : "") + "— " + board.shots.length + " مشاهد، " + Math.round(total) + " ثانية، " + Math.round(blob.size / 1024) + " كيلو. (أنيميشن بالكود، مش فيديو AI)"));
     var vw = el("div", "imgwrap");
     var v = document.createElement("video");
     v.src = url; v.controls = true; v.autoplay = true; v.loop = true; v.playsInline = true;
